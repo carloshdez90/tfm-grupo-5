@@ -212,13 +212,24 @@ export function GraficoTemporal({
         )}
 
         <line className="eje" x1={margen.izquierda} x2={ancho - margen.derecha} y1={margen.arriba + h} y2={margen.arriba + h} />
-        {datos.map((d, i) =>
-          i % pasoX === 0 || i === datos.length - 1 ? (
-            <text key={d.fecha} x={x(i)} y={alto - 10} textAnchor="middle">
-              {fechaCorta(d.fecha)}
+        {(() => {
+          // Se muestran marcas cada `pasoX` posiciones más la última. Si la última
+          // cae demasiado cerca de la anterior, las etiquetas se solapan: en ese
+          // caso se omite la penúltima, no la última, porque el final del periodo
+          // es la referencia que el usuario busca.
+          const indices = datos.map((_, i) => i).filter((i) => i % pasoX === 0);
+          const ultimo = datos.length - 1;
+          if (indices[indices.length - 1] !== ultimo) {
+            if (ultimo - indices[indices.length - 1] < pasoX * 0.6) indices.pop();
+            indices.push(ultimo);
+          }
+          return indices.map((i) => (
+            <text key={datos[i].fecha} x={x(i)} y={alto - 10}
+              textAnchor={i === 0 ? "start" : i === ultimo ? "end" : "middle"}>
+              {fechaCorta(datos[i].fecha)}
             </text>
-          ) : null
-        )}
+          ));
+        })()}
       </svg>
       <CapaEmergente e={emergente} />
     </>

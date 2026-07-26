@@ -53,7 +53,19 @@ export function limpiarTexto(entrada: unknown): string {
   t = t.replace(RE_NUM_LARGO, " num ");
   t = t.replace(RE_ESPECIAL, " ");
   t = t.replace(RE_ESPACIOS, " ").trim();
-  return t;
+
+  // Se descartan los tokens de un solo carácter. No es un detalle cosmético:
+  // el patrón de tokenización de scikit-learn (\b\w\w+\b) exige dos o más
+  // caracteres y los ignora, mientras que el tokenizador del grafo ONNX los
+  // conserva. Como la limpieza convierte los caracteres especiales en espacios,
+  // comercios como H-E-B o H&M producen precisamente eso ("h e b", "h m"), y sin
+  // este filtro el navegador construiría n-gramas que el modelo nunca vio.
+  // El notebook aplica exactamente la misma operación antes de entrenar y de
+  // exportar, y verifica que no altera la representación.
+  return t
+    .split(" ")
+    .filter((p) => p.length > 1)
+    .join(" ");
 }
 
 export interface Metadatos {

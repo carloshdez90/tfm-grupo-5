@@ -8,11 +8,21 @@ import { FILTROS_VACIOS, type Filtros, type Transaccion } from "@/lib/tipos";
 import { euros, fechaLarga, numero } from "@/lib/formato";
 import { GraficoCategorias, GraficoTemporal } from "@/components/Graficos";
 import { ConsolaAlertas, Kpi, TablaTransacciones } from "@/components/Paneles";
+import { PanelModelo } from "@/components/PanelModelo";
 
 interface Medicion {
   n: number;
   ms: number;
 }
+
+type Vista = "resumen" | "transacciones" | "alertas" | "modelo";
+
+const VISTAS: { id: Vista; etiqueta: string }[] = [
+  { id: "resumen", etiqueta: "Resumen" },
+  { id: "transacciones", etiqueta: "Transacciones" },
+  { id: "alertas", etiqueta: "Alertas" },
+  { id: "modelo", etiqueta: "Modelo" },
+];
 
 export default function Pagina() {
   const [clasificador, setClasificador] = useState<Clasificador | null>(null);
@@ -24,6 +34,7 @@ export default function Pagina() {
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS);
   const [limite, setLimite] = useState(60);
   const [arrastrando, setArrastrando] = useState(false);
+  const [vista, setVista] = useState<Vista>("resumen");
   const inputRef = useRef<HTMLInputElement>(null);
 
   // El modelo y el runtime se descargan una sola vez y quedan en memoria del
@@ -77,6 +88,7 @@ export default function Pagina() {
       setMedicion({ n: crudas.length, ms });
       setFiltros(FILTROS_VACIOS);
       setLimite(60);
+      setVista("resumen");
     },
     []
   );
@@ -223,274 +235,327 @@ export default function Pagina() {
 
   // --- Interfaz ------------------------------------------------------------
 
+  const filtrosActivos =
+    filtros.categoria !== null || filtros.desde !== null || filtros.hasta !== null ||
+    filtros.soloAnomalias || filtros.busqueda.trim() !== "";
+
+  // --- Fragmentos reutilizables --------------------------------------------
+
+  const zonaCarga = (compacta: boolean) => (
+    <div
+      className={`zona-carga${compacta ? " compacta" : ""}${arrastrando ? " activa" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setArrastrando(true);
+      }}
+      onDragLeave={() => setArrastrando(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setArrastrando(false);
+        const f = e.dataTransfer.files?.[0];
+        if (f) manejarArchivo(f);
+      }}
+    >
+      <h2>{compacta ? "Cargar otro extracto" : "Cargue su extracto bancario"}</h2>
+      <p>
+        Un archivo CSV con columnas de fecha, descripción e importe. Se reconocen los
+        nombres de columna habituales en español y en inglés, y el separador se detecta
+        automáticamente. Arrastre el archivo aquí o utilice el botón.
+      </p>
+      <div className="acciones-carga">
+        <button className="boton primario" onClick={() => inputRef.current?.click()}
+          disabled={!clasificador}>
+          Seleccionar archivo CSV
+        </button>
+        <button className="boton" onClick={cargarDemo} disabled={!clasificador}>
+          Usar extracto de demostración
+        </button>
+      </div>
+      {!clasificador && !errorModelo && (
+        <p style={{ marginTop: 16, marginBottom: 0 }}>Cargando el modelo…</p>
+      )}
+    </div>
+  );
+
+  const barraFiltros = (
+    <div className="barra-filtros">
+      <label>
+        Categoría
+        <select value={filtros.categoria ?? ""}
+          onChange={(e) => setFiltros((f) => ({ ...f, categoria: e.target.value || null }))}>
+          <option value="">Todas</option>
+          {(clasificador?.clases ?? []).map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Desde
+        <input type="date" value={filtros.desde ?? ""}
+          onChange={(e) => setFiltros((f) => ({ ...f, desde: e.target.value || null }))} />
+      </label>
+      <label>
+        Hasta
+        <input type="date" value={filtros.hasta ?? ""}
+          onChange={(e) => setFiltros((f) => ({ ...f, hasta: e.target.value || null }))} />
+      </label>
+      <label>
+        Buscar
+        <input type="search" placeholder="texto de la descripción" value={filtros.busqueda}
+          onChange={(e) => setFiltros((f) => ({ ...f, busqueda: e.target.value }))} />
+      </label>
+      <label>
+        <input type="checkbox" checked={filtros.soloAnomalias}
+          onChange={(e) => setFiltros((f) => ({ ...f, soloAnomalias: e.target.checked }))} />
+        Solo atípicas
+      </label>
+      {filtrosActivos && (
+        <button className="boton-tenue" onClick={() => setFiltros(FILTROS_VACIOS)}>
+          Restablecer filtros
+        </button>
+      )}
+    </div>
+  );
+
+  // --- Interfaz -------------------------------------------------------------
+
   return (
-    <main className="envoltorio">
-      <header className="cabecera">
-        <div>
-          <div className="marca">TFM Grupo #5 · OBS Business School / UNIE</div>
-          <h1>Asistente de clasificación de transacciones bancarias</h1>
-          <p>
-            Prototipo demostrativo del modelo ganador del estudio comparativo de técnicas
-            de NLP. La clasificación se ejecuta íntegramente en este navegador.
-          </p>
+    <>
+      <header className="barra-superior">
+        <div className="contenido">
+          <div className="marca-app">
+            <span className="titulo">Asistente de clasificación de transacciones</span>
+            <span className="sub">TFM Grupo #5 · OBS Business School / UNIE</span>
+          </div>
+          <div className="acciones-barra">
+            <span className="distintivo privacidad">
+              <svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M10 2.5 16 5v5c0 3.6-2.4 6.6-6 7.5-3.6-.9-6-3.9-6-7.5V5l6-2.5Z"
+                  stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                <path d="m7.2 10 2 2 3.6-3.8" stroke="currentColor" strokeWidth="1.6"
+                  strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Sus datos no salen del navegador
+            </span>
+            {clasificador?.meta.demo && (
+              <span className="distintivo aviso">Modelo de arranque</span>
+            )}
+            {transacciones && (
+              <>
+                <button className="boton" onClick={() => inputRef.current?.click()}>
+                  Cargar otro
+                </button>
+                <button className="boton primario" onClick={descargar}>
+                  Descargar CSV
+                </button>
+              </>
+            )}
+          </div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-end" }}>
-          <span className="distintivo privacidad">
-            <svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M10 2.5 16 5v5c0 3.6-2.4 6.6-6 7.5-3.6-.9-6-3.9-6-7.5V5l6-2.5Z"
-                stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-              <path d="m7.2 10 2 2 3.6-3.8" stroke="currentColor" strokeWidth="1.6"
-                strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Sus datos no salen del navegador
-          </span>
-          {clasificador?.meta.demo && (
-            <span className="distintivo aviso">
-              Modelo de arranque · sustituir por el del notebook
-            </span>
-          )}
-          {clasificador && !clasificador.meta.demo && (
-            <span className="distintivo">
-              {clasificador.meta.nombre} · F1 {clasificador.meta.f1_macro}
-            </span>
-          )}
-          {clasificador?.validacion.ejecutada && (
-            <span
-              className={`distintivo${clasificador.validacion.correcta ? "" : " aviso"}`}
-              title={
-                `El navegador ha reproducido las puntuaciones de scikit-learn en ` +
-                `${clasificador.validacion.coincidencias} de ${clasificador.validacion.casos} casos ` +
-                `(error numérico máximo ${clasificador.validacion.errorMaximo.toExponential(1)}).`
-              }
-            >
-              {clasificador.validacion.correcta
-                ? `Equivalencia con scikit-learn verificada (${clasificador.validacion.casos} casos)`
-                : "Equivalencia con scikit-learn NO verificada"}
-            </span>
-          )}
-        </div>
+
+        {transacciones && (
+          <nav className="pestanas" role="tablist" aria-label="Secciones">
+            {VISTAS.map((v) => (
+              <button
+                key={v.id}
+                role="tab"
+                className="pestana"
+                aria-selected={vista === v.id}
+                onClick={() => setVista(v.id)}
+              >
+                {v.etiqueta}
+                {v.id === "alertas" && anomalias.length > 0 && (
+                  <span className="cuenta">{anomalias.length}</span>
+                )}
+                {v.id === "transacciones" && (
+                  <span className="cuenta">{numero(filtradas.length)}</span>
+                )}
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
-      {errorModelo && (
-        <div className="error">
-          <strong>No se ha podido cargar el modelo.</strong> {errorModelo}
-        </div>
-      )}
+      <main className="lienzo">
+        {errorModelo && (
+          <div className="error">
+            <strong>No se ha podido cargar el modelo.</strong> {errorModelo}
+          </div>
+        )}
 
-      {/* ------------------------------ Carga ------------------------------ */}
-      <div
-        className={`zona-carga${arrastrando ? " activa" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setArrastrando(true);
-        }}
-        onDragLeave={() => setArrastrando(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setArrastrando(false);
-          const f = e.dataTransfer.files?.[0];
-          if (f) manejarArchivo(f);
-        }}
-      >
-        <h2>{transacciones ? "Cargar otro extracto" : "Cargue su extracto bancario"}</h2>
-        <p>
-          Un archivo CSV con columnas de fecha, descripción e importe. Se reconocen los
-          nombres de columna habituales en español y en inglés, y el separador se detecta
-          automáticamente. Arrastre el archivo aquí o utilice el botón.
-        </p>
-        <div className="acciones-carga">
-          <button
-            className="boton primario"
-            onClick={() => inputRef.current?.click()}
-            disabled={!clasificador}
-          >
-            Seleccionar archivo CSV
-          </button>
-          <button className="boton" onClick={cargarDemo} disabled={!clasificador}>
-            Usar extracto de demostración
-          </button>
-        </div>
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".csv,text/csv"
-          className="oculto-visualmente"
+        <input ref={inputRef} type="file" accept=".csv,text/csv" className="oculto-visualmente"
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) manejarArchivo(f);
             e.target.value = "";
-          }}
-        />
-        {!clasificador && !errorModelo && (
-          <p style={{ marginTop: 16, marginBottom: 0 }}>Cargando el modelo…</p>
+          }} />
+
+        {/* ---------------------------- Sin datos ---------------------------- */}
+        {!transacciones && (
+          <div className="pantalla-inicial">
+            <h1>Clasifique su extracto bancario</h1>
+            <p>
+              Prototipo demostrativo del modelo ganador del estudio comparativo de técnicas
+              de NLP del Trabajo Final de Máster.
+            </p>
+            {zonaCarga(false)}
+            {error && (
+              <div className="error" style={{ textAlign: "left" }}>
+                <strong>No se ha podido procesar el archivo.</strong> {error}
+              </div>
+            )}
+            <div className="tira-propiedades">
+              <div className="propiedad">
+                <div className="t">Sin servidor de inferencia</div>
+                <div className="d">
+                  El modelo se descarga con la página y clasifica en su dispositivo. Ningún
+                  dato bancario se transmite.
+                </div>
+              </div>
+              <div className="propiedad">
+                <div className="t">Equivalencia verificada</div>
+                <div className="d">
+                  Al arrancar comprueba que reproduce las puntuaciones del modelo evaluado en
+                  Python. El resultado está en la pestaña Modelo.
+                </div>
+              </div>
+              <div className="propiedad">
+                <div className="t">Artefacto abierto</div>
+                <div className="d">
+                  El fichero ONNX puede descargarse y ejecutarse en cualquier otro entorno,
+                  sin reentrenar ni reconvertir.
+                </div>
+              </div>
+            </div>
+          </div>
         )}
-      </div>
 
-      {error && (
-        <div className="error">
-          <strong>No se ha podido procesar el archivo.</strong> {error}
-        </div>
-      )}
-      {avisos.map((a, i) => (
-        <p key={i} className="nota-metodo">
-          {a}
-        </p>
-      ))}
+        {/* ---------------------------- Con datos ---------------------------- */}
+        {transacciones && (
+          <>
+            {error && (
+              <div className="error">
+                <strong>No se ha podido procesar el archivo.</strong> {error}
+              </div>
+            )}
+            {avisos.map((a, i) => (
+              <p key={i} className="nota-metodo">{a}</p>
+            ))}
 
-      {/* ---------------------------- Resultados --------------------------- */}
-      {transacciones && (
-        <>
-          <div className="fila-kpi">
-            <Kpi
-              etiqueta="Gasto del periodo"
-              valor={euros(totalGasto)}
-              apoyo={rango ? `${fechaLarga(rango.desde)} – ${fechaLarga(rango.hasta)}` : undefined}
-            />
-            <Kpi
-              etiqueta="Transacciones"
-              valor={numero(filtradas.length)}
-              apoyo={
-                medicion
-                  ? `Clasificadas en ${medicion.ms.toFixed(0)} ms · ${numero(
-                      Math.round(medicion.n / (medicion.ms / 1000))
-                    )} tx/s`
-                  : undefined
-              }
-            />
-            <Kpi
-              etiqueta="Mayor categoría"
-              valor={mayorCategoria ? mayorCategoria.categoria : "—"}
-              apoyo={
-                mayorCategoria
+            <div className="fila-kpi" style={{ marginTop: 4 }}>
+              <Kpi etiqueta="Gasto del periodo" valor={euros(totalGasto)}
+                apoyo={rango ? `${fechaLarga(rango.desde)} – ${fechaLarga(rango.hasta)}` : undefined} />
+              <Kpi etiqueta="Transacciones" valor={numero(filtradas.length)}
+                apoyo={medicion
+                  ? `Clasificadas en ${medicion.ms.toFixed(0)} ms · ${numero(Math.round(medicion.n / (medicion.ms / 1000)))} tx/s`
+                  : undefined} />
+              <Kpi etiqueta="Mayor categoría" valor={mayorCategoria ? mayorCategoria.categoria : "—"}
+                apoyo={mayorCategoria
                   ? `${euros(mayorCategoria.total)} · ${((mayorCategoria.total / totalGasto) * 100).toFixed(0)} % del gasto`
-                  : undefined
-              }
-            />
-            <Kpi
-              etiqueta="Transacciones atípicas"
-              valor={numero(anomalias.length)}
-              apoyo={totalIngreso > 0 ? `Ingresos del periodo: ${euros(totalIngreso)}` : "Sobre gastos"}
-            />
-          </div>
-
-          <div className="barra-filtros">
-            <label>
-              Categoría
-              <select
-                value={filtros.categoria ?? ""}
-                onChange={(e) =>
-                  setFiltros((f) => ({ ...f, categoria: e.target.value || null }))
-                }
-              >
-                <option value="">Todas</option>
-                {(clasificador?.clases ?? []).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Desde
-              <input
-                type="date"
-                value={filtros.desde ?? ""}
-                onChange={(e) => setFiltros((f) => ({ ...f, desde: e.target.value || null }))}
-              />
-            </label>
-            <label>
-              Hasta
-              <input
-                type="date"
-                value={filtros.hasta ?? ""}
-                onChange={(e) => setFiltros((f) => ({ ...f, hasta: e.target.value || null }))}
-              />
-            </label>
-            <label>
-              Buscar
-              <input
-                type="search"
-                placeholder="texto de la descripción"
-                value={filtros.busqueda}
-                onChange={(e) => setFiltros((f) => ({ ...f, busqueda: e.target.value }))}
-              />
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={filtros.soloAnomalias}
-                onChange={(e) => setFiltros((f) => ({ ...f, soloAnomalias: e.target.checked }))}
-              />
-              Solo atípicas
-            </label>
-            <button className="boton-tenue" onClick={() => setFiltros(FILTROS_VACIOS)}>
-              Restablecer
-            </button>
-            <div style={{ marginLeft: "auto" }}>
-              <button className="boton" onClick={descargar}>
-                Descargar CSV clasificado
-              </button>
-            </div>
-          </div>
-
-          <div className="rejilla-paneles">
-            <div className="tarjeta">
-              <div className="titulo-panel">Distribución del gasto por categoría</div>
-              <p className="subtitulo-panel">
-                Pulse una barra para filtrar el resto del panel por esa categoría.
-              </p>
-              <GraficoCategorias
-                datos={porCategoria}
-                categoriaResaltada={filtros.categoria}
-                onSeleccionar={(c) => setFiltros((f) => ({ ...f, categoria: c }))}
-              />
+                  : undefined} />
+              <Kpi etiqueta="Transacciones atípicas" valor={numero(anomalias.length)}
+                apoyo={totalIngreso > 0 ? `Ingresos del periodo: ${euros(totalIngreso)}` : "Sobre gastos"} />
             </div>
 
-            <div className="tarjeta">
-              <div className="titulo-panel">Consola de alertas</div>
-              <p className="subtitulo-panel">
-                Transacciones que se apartan del patrón habitual de su categoría.
-              </p>
-              <ConsolaAlertas anomalias={anomalias} onDescartar={descartarAlerta} />
-            </div>
-          </div>
+            {vista === "resumen" && (
+              <>
+                <div className="rejilla-2" style={{ marginTop: 20 }}>
+                  <div className="tarjeta">
+                    <div className="titulo-panel">Distribución del gasto por categoría</div>
+                    <p className="subtitulo-panel">
+                      Pulse una barra para ver sus transacciones.
+                    </p>
+                    <GraficoCategorias datos={porCategoria} categoriaResaltada={filtros.categoria}
+                      onSeleccionar={(c) => {
+                        setFiltros((f) => ({ ...f, categoria: c }));
+                        if (c) setVista("transacciones");
+                      }} />
+                  </div>
+                  <div className="tarjeta">
+                    <div className="titulo-panel">Evolución semanal del gasto</div>
+                    <p className="subtitulo-panel">
+                      Suma de los gastos de cada semana del periodo cargado.
+                    </p>
+                    <GraficoTemporal datos={serieTemporal} />
+                  </div>
+                </div>
 
-          <div className="tarjeta" style={{ marginTop: 18 }}>
-            <div className="titulo-panel">Evolución semanal del gasto</div>
-            <p className="subtitulo-panel">
-              Suma de los gastos de cada semana del periodo cargado.
-            </p>
-            <GraficoTemporal datos={serieTemporal} />
-          </div>
+                <div className="seccion" style={{ marginTop: 20 }}>
+                  <div className="cabecera-seccion">
+                    <h2>Alertas recientes</h2>
+                    {anomalias.length > 3 && (
+                      <button className="boton-tenue" onClick={() => setVista("alertas")}>
+                        Ver las {anomalias.length} alertas
+                      </button>
+                    )}
+                  </div>
+                  <div className="tarjeta">
+                    <ConsolaAlertas anomalias={anomalias.slice(0, 3)} onDescartar={descartarAlerta} />
+                  </div>
+                </div>
+              </>
+            )}
 
-          <div style={{ marginTop: 26 }}>
-            <div className="titulo-panel">Transacciones clasificadas</div>
-            <p className="subtitulo-panel">
-              La categoría puede corregirse manualmente. La corrección afecta solo a esta
-              sesión y no modifica el modelo.
-            </p>
-            <TablaTransacciones
-              transacciones={filtradas}
-              clases={clasificador?.clases ?? []}
-              onReclasificar={reclasificar}
-              limite={limite}
-              onAmpliarLimite={() => setLimite((l) => l + 100)}
-            />
-          </div>
-        </>
-      )}
+            {vista === "transacciones" && (
+              <div className="seccion" style={{ marginTop: 12 }}>
+                <div className="cabecera-seccion">
+                  <h2>Transacciones clasificadas</h2>
+                  <span className="apoyo">
+                    La categoría puede corregirse manualmente; la corrección afecta solo a esta
+                    sesión y no modifica el modelo.
+                  </span>
+                </div>
+                {barraFiltros}
+                <TablaTransacciones transacciones={filtradas} clases={clasificador?.clases ?? []}
+                  onReclasificar={reclasificar} limite={limite}
+                  onAmpliarLimite={() => setLimite((l) => l + 100)} />
+              </div>
+            )}
 
-      <footer className="pie">
-        <span>
-          Trabajo Final de Máster · Grupo #5 · Máster en Machine Learning e Inteligencia
-          Artificial · OBS Business School / UNIE Universidad
-        </span>
-        <span>
-          {clasificador
-            ? `${clasificador.meta.nombre} · ONNX opset ${clasificador.meta.opset} · ${numero(clasificador.meta.n_terminos)} términos · inferencia en el navegador (WebAssembly)`
-            : ""}
-        </span>
-      </footer>
-    </main>
+            {vista === "alertas" && (
+              <div className="seccion" style={{ marginTop: 12 }}>
+                <div className="cabecera-seccion">
+                  <h2>Consola de alertas</h2>
+                  <span className="apoyo">
+                    Transacciones que se apartan del patrón habitual de su propia categoría.
+                  </span>
+                </div>
+                {barraFiltros}
+                <div className="tarjeta">
+                  <ConsolaAlertas anomalias={anomalias} onDescartar={descartarAlerta} />
+                </div>
+              </div>
+            )}
+
+            {vista === "modelo" && clasificador && (
+              <div className="seccion" style={{ marginTop: 12 }}>
+                <div className="cabecera-seccion">
+                  <h2>Modelo desplegado</h2>
+                  <span className="apoyo">
+                    Ficha técnica, verificación de equivalencia y descarga del artefacto.
+                  </span>
+                </div>
+                <PanelModelo clasificador={clasificador} />
+              </div>
+            )}
+
+            <div className="seccion" style={{ marginTop: 24 }}>{zonaCarga(true)}</div>
+          </>
+        )}
+
+        <footer className="pie">
+          <span>
+            Trabajo Final de Máster · Grupo #5 · Máster en Machine Learning e Inteligencia
+            Artificial · OBS Business School / UNIE Universidad
+          </span>
+          <span>
+            {clasificador
+              ? `${clasificador.meta.nombre} · ONNX opset ${clasificador.meta.opset} · inferencia en el navegador (WebAssembly)`
+              : ""}
+          </span>
+        </footer>
+      </main>
+    </>
   );
+
 }

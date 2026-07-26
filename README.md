@@ -1,5 +1,7 @@
 # Asistente de clasificación de transacciones bancarias
 
+**Desplegado en https://tfm-grupo-5.vercel.app**
+
 Prototipo del Trabajo Final de Máster del **Grupo #5** — Máster en Machine Learning e
 Inteligencia Artificial, OBS Business School / UNIE Universidad.
 
@@ -126,6 +128,26 @@ El distintivo naranja desaparece y la cabecera pasa a mostrar el F1 real del mod
 que tocar código: la aplicación lee las categorías y los metadatos del propio fichero.
 
 ---
+
+## Extractos de prueba
+
+El directorio `public/ejemplos/` contiene siete extractos sintéticos que cubren los formatos
+que la aplicación debe absorber. Están servidos como recursos estáticos, de modo que también
+se descargan desde el despliegue: `https://tfm-grupo-5.vercel.app/ejemplos/<fichero>`.
+
+| Fichero | Qué prueba |
+|---|---|
+| `01_extracto_banca_espanola.csv` | Punto y coma, fecha DD/MM/AAAA, coma decimal, símbolo de euro |
+| `02_extracto_banca_us.csv` | Coma, fecha MM/DD/AAAA, punto decimal |
+| `03_extracto_corto.csv` | 19 movimientos, para una demostración rápida |
+| `04_extracto_anual.csv` | 1.854 movimientos, para ver el rendimiento con volumen |
+| `05_extracto_contable_tabulador.csv` | Tabulador como separador e importes negativos entre paréntesis |
+| `06_extracto_con_errores.csv` | Filas sin importe, fechas ilegibles, descripciones vacías y líneas en blanco |
+| `07_falta_columna_importe.csv` | Falta una columna obligatoria: debe fallar indicando cuál |
+
+Los dos últimos existen para comprobar el comportamiento ante entradas defectuosas, que es
+donde una aplicación de carga de ficheros se rompe en la práctica. Se regeneran con
+`generar_csv_prueba.py`.
 
 ## Formato del CSV de entrada
 

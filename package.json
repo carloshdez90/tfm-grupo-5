@@ -1,0 +1,28 @@
+{
+  "name": "clasificador-transacciones-tfm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prototipo del TFM Grupo #5 — clasificacion de transacciones bancarias con NLP, inferencia en el navegador",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "prebuild": "node scripts/copiar-ort.mjs",
+    "predev": "node scripts/copiar-ort.mjs"
+  },
+  "dependencies": {
+    "next": "^16.2.11",
+    "onnxruntime-web": "^1.27.0",
+    "papaparse": "5.4.1",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.7",
+    "@types/papaparse": "5.3.15",
+    "@types/react": "19.0.7",
+    "@types/react-dom": "19.0.3",
+    "typescript": "5.7.3"
+  }
+}

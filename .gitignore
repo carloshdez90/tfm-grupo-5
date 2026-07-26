@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+.env*.local
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# Runtime de ONNX: se regenera en cada compilacion (npm run prebuild)
+public/ort/

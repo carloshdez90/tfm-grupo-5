@@ -1,0 +1,29 @@
+{
+ "nombre": "M1 · TF-IDF + LinearSVC",
+ "demo": true,
+ "corpus": "corpus sintético de arranque (sustituir por el del notebook)",
+ "semilla": 42,
+ "f1_macro": 1.0,
+ "clases": [
+  "Cash & ATM",
+  "Education",
+  "Entertainment",
+  "Fees",
+  "Groceries",
+  "Health",
+  "Housing",
+  "Income",
+  "Insurance",
+  "Personal Care",
+  "Restaurants",
+  "Shopping",
+  "Subscriptions",
+  "Transfers",
+  "Transportation",
+  "Travel",
+  "Utilities"
+ ],
+ "n_terminos": 1385,
+ "n_pesos": 23545,
+ "opset": 18
+}
